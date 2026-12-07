@@ -55,6 +55,9 @@ const DEFAULT_SETTINGS: SwipeGestureSettings = {
 	extraIgnoreSelectors: "",
 };
 
+/** Sideways movement (px per event) at which a momentum tail counts as nearly stopped. */
+const TAIL_SETTLED_DX = 2;
+
 /* -------------------------------------------------------------------------- */
 /*  Plugin                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -67,6 +70,8 @@ export default class SwipeGesturesPlugin extends Plugin {
 	private lastWheelAt = 0;
 	private gestureChecked = false;
 	private gestureDone = false;
+	/* After a swipe fires, set once its momentum tail has nearly stopped. */
+	private tailSettled = false;
 	private overlayEl: HTMLDivElement | null = null;
 	private overlayFadeTimer: number | null = null;
 
@@ -90,19 +95,29 @@ export default class SwipeGesturesPlugin extends Plugin {
 
 		// A pause longer than the gesture gap starts a new gesture.
 		if (now - this.lastWheelAt > this.settings.gestureGapMs) {
-			this.gestureChecked = false;
-			this.gestureDone = false;
+			this.startNewGesture();
 		}
 		this.lastWheelAt = now;
+
+		const absX = Math.abs(evt.deltaX);
+		const absY = Math.abs(evt.deltaY);
+
+		// With the pointer still, the macOS momentum tail fades out over seconds
+		// without a pause, and the next swipe starts while it is still running.
+		// The tail fades to 1–2 px per event; a new swipe jumps back up.
+		if (this.gestureDone) {
+			if (absX <= TAIL_SETTLED_DX) {
+				this.tailSettled = true;
+			} else if (this.tailSettled && absX >= this.settings.minDeltaX) {
+				this.startNewGesture();
+			}
+		}
 
 		// Fire at most once per gesture, so the macOS momentum tail can't fire again.
 		if (this.gestureDone) return;
 		// Ctrl + wheel is pinch-to-zoom on a trackpad.
 		if (evt.ctrlKey) return;
 		if (now < this.cooldownUntil) return;
-
-		const absX = Math.abs(evt.deltaX);
-		const absY = Math.abs(evt.deltaY);
 
 		if (absX < this.settings.minDeltaX) return;
 		if (absX <= absY * this.settings.dominanceRatio) return;
@@ -129,6 +144,12 @@ export default class SwipeGesturesPlugin extends Plugin {
 
 		this.gestureDone = true;
 		this.cooldownUntil = now + 600;
+	}
+
+	private startNewGesture() {
+		this.gestureChecked = false;
+		this.gestureDone = false;
+		this.tailSettled = false;
 	}
 
 	private getNoteBounds(): DOMRect | null {
