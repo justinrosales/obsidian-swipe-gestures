@@ -7,6 +7,7 @@ import {
 	SliderComponent,
 	TextComponent,
 } from "obsidian";
+import { IgnoreZoneSettings, isInIgnoredZone } from "./ignore-zones";
 
 /* -------------------------------------------------------------------------- */
 /*  Obsidian internals                                                         */
@@ -31,7 +32,7 @@ function getCommandsManager(app: App): CommandsManager {
 /*  Settings                                                                   */
 /* -------------------------------------------------------------------------- */
 
-interface SwipeGestureSettings {
+interface SwipeGestureSettings extends IgnoreZoneSettings {
 	leftCommandId: string;
 	rightCommandId: string;
 	dominanceRatio: number;
@@ -46,7 +47,12 @@ const DEFAULT_SETTINGS: SwipeGestureSettings = {
 	dominanceRatio: 1.2,
 	minDeltaX: 5,
 	invert: false,
+	ignoreInPopups: true,
+	ignoreInBases: true,
+	ignoreInScrollableAreas: true,
+	onlyInMainArea: false,
 	gestureGapMs: 250,
+	extraIgnoreSelectors: "",
 };
 
 /* -------------------------------------------------------------------------- */
@@ -59,6 +65,7 @@ export default class SwipeGesturesPlugin extends Plugin {
 	private cooldownUntil = 0;
 	/* One gesture = a stream of wheel events with no pause longer than gestureGapMs. */
 	private lastWheelAt = 0;
+	private gestureChecked = false;
 	private gestureDone = false;
 	private overlayEl: HTMLDivElement | null = null;
 	private overlayFadeTimer: number | null = null;
@@ -83,6 +90,7 @@ export default class SwipeGesturesPlugin extends Plugin {
 
 		// A pause longer than the gesture gap starts a new gesture.
 		if (now - this.lastWheelAt > this.settings.gestureGapMs) {
+			this.gestureChecked = false;
 			this.gestureDone = false;
 		}
 		this.lastWheelAt = now;
@@ -98,6 +106,15 @@ export default class SwipeGesturesPlugin extends Plugin {
 
 		if (absX < this.settings.minDeltaX) return;
 		if (absX <= absY * this.settings.dominanceRatio) return;
+
+		// Check where the gesture happens once, on its first horizontal event.
+		if (!this.gestureChecked) {
+			this.gestureChecked = true;
+			if (isInIgnoredZone(evt.target, this.settings)) {
+				this.gestureDone = true;
+				return;
+			}
+		}
 
 		let swipedRight = evt.deltaX > 0;
 		if (this.settings.invert) swipedRight = !swipedRight;
@@ -236,6 +253,22 @@ class SwipeGestureSettingTab extends PluginSettingTab {
 			});
 	}
 
+	private addToggle(
+		name: string,
+		desc: string,
+		key: "ignoreInPopups" | "ignoreInBases" | "ignoreInScrollableAreas" | "onlyInMainArea"
+	) {
+		new Setting(this.containerEl)
+			.setName(name)
+			.setDesc(desc)
+			.addToggle((t) =>
+				t.setValue(this.plugin.settings[key]).onChange(async (v) => {
+					this.plugin.settings[key] = v;
+					await this.plugin.saveSettings();
+				})
+			);
+	}
+
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
@@ -312,6 +345,42 @@ class SwipeGestureSettingTab extends PluginSettingTab {
 				set: (v) => (this.plugin.settings.dominanceRatio = v),
 			}
 		);
+
+		new Setting(containerEl).setName("Where swipes are ignored").setHeading();
+
+		this.addToggle(
+			"Ignore swipes in pop-ups",
+			"Modals such as settings and the command palette, menus, suggestion lists and hover popovers.",
+			"ignoreInPopups"
+		);
+		this.addToggle(
+			"Ignore swipes in Bases views",
+			"Bases tables and cards, including Bases embedded in a note.",
+			"ignoreInBases"
+		);
+		this.addToggle(
+			"Ignore swipes in areas that scroll sideways",
+			"Anything that can scroll left and right under the pointer, such as wide tables and code blocks.",
+			"ignoreInScrollableAreas"
+		);
+		this.addToggle(
+			"Only in the main editor area",
+			"Ignore swipes in the left and right sidebars.",
+			"onlyInMainArea"
+		);
+
+		new Setting(containerEl)
+			.setName("Extra selectors to ignore")
+			.setDesc("CSS selectors, separated by commas. A swipe that starts inside a match is ignored. For example .canvas-wrapper")
+			.addText((t) =>
+				t
+					.setPlaceholder(".canvas-wrapper")
+					.setValue(this.plugin.settings.extraIgnoreSelectors)
+					.onChange(async (v) => {
+						this.plugin.settings.extraIgnoreSelectors = v;
+						await this.plugin.saveSettings();
+					})
+			);
 
 		this.addSliderWithInput(
 			new Setting(containerEl)
