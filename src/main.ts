@@ -37,6 +37,7 @@ interface SwipeGestureSettings {
 	dominanceRatio: number;
 	minDeltaX: number;
 	invert: boolean;
+	gestureGapMs: number;
 }
 
 const DEFAULT_SETTINGS: SwipeGestureSettings = {
@@ -45,6 +46,7 @@ const DEFAULT_SETTINGS: SwipeGestureSettings = {
 	dominanceRatio: 1.2,
 	minDeltaX: 5,
 	invert: false,
+	gestureGapMs: 250,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -55,6 +57,9 @@ export default class SwipeGesturesPlugin extends Plugin {
 	settings!: SwipeGestureSettings;
 
 	private cooldownUntil = 0;
+	/* One gesture = a stream of wheel events with no pause longer than gestureGapMs. */
+	private lastWheelAt = 0;
+	private gestureDone = false;
 	private overlayEl: HTMLDivElement | null = null;
 	private overlayFadeTimer: number | null = null;
 
@@ -75,6 +80,17 @@ export default class SwipeGesturesPlugin extends Plugin {
 
 	private handleWheel(evt: WheelEvent) {
 		const now = Date.now();
+
+		// A pause longer than the gesture gap starts a new gesture.
+		if (now - this.lastWheelAt > this.settings.gestureGapMs) {
+			this.gestureDone = false;
+		}
+		this.lastWheelAt = now;
+
+		// Fire at most once per gesture, so the macOS momentum tail can't fire again.
+		if (this.gestureDone) return;
+		// Ctrl + wheel is pinch-to-zoom on a trackpad.
+		if (evt.ctrlKey) return;
 		if (now < this.cooldownUntil) return;
 
 		const absX = Math.abs(evt.deltaX);
@@ -94,6 +110,7 @@ export default class SwipeGesturesPlugin extends Plugin {
 		this.showOverlay(direction);
 		if (commandId) getCommandsManager(this.app).executeCommandById(commandId);
 
+		this.gestureDone = true;
 		this.cooldownUntil = now + 600;
 	}
 
@@ -293,6 +310,22 @@ class SwipeGestureSettingTab extends PluginSettingTab {
 				step: 0.1,
 				get: () => this.plugin.settings.dominanceRatio,
 				set: (v) => (this.plugin.settings.dominanceRatio = v),
+			}
+		);
+
+		this.addSliderWithInput(
+			new Setting(containerEl)
+				.setName("Gesture gap (ms)")
+				.setDesc(
+					"A pause in scrolling longer than this starts a new gesture. " +
+					"Each gesture runs a command at most once, so the momentum after a swipe can't run it again."
+				),
+			{
+				min: 50,
+				max: 1000,
+				step: 10,
+				get: () => this.plugin.settings.gestureGapMs,
+				set: (v) => (this.plugin.settings.gestureGapMs = v),
 			}
 		);
 	}
