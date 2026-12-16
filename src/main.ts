@@ -48,6 +48,7 @@ const DEFAULT_SETTINGS: SwipeGestureSettings = {
 	invert: false,
 	ignoreInPopups: true,
 	ignoreInBases: true,
+	ignoreInGraphViews: true,
 	ignoreInScrollableAreas: true,
 	onlyInMainArea: false,
 	extraIgnoreSelectors: "",
@@ -330,6 +331,11 @@ class SwipeGestureSettingTab extends PluginSettingTab {
 			"Ignore swipes in Bases views",
 			"Bases tables and cards, including Bases embedded in a note.",
 			"ignoreInBases"
+		);
+		this.addToggle(
+			"Ignore swipes in Graph view",
+			"Ignore swipe commands over the global graph and local graphs.",
+			"ignoreInGraphViews"
 		);
 		this.addToggle(
 			"Ignore swipes in areas that scroll sideways",
