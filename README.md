@@ -34,4 +34,9 @@ To build from source: `npm install && npm run build` in the plugin folder.
 | **Invert direction** | Flip left/right if reversed |
 | **Swipe sensitivity** | Low = light flick triggers, High = deliberate swipe |
 | **Horizontal dominance** | Low = diagonal counts, High = only straight left/right |
+| **Ignore swipes in pop-ups** | Skip modals, menus, suggestions, and hover popovers (on by default) |
+| **Ignore swipes in Bases views** | Skip Bases tables and cards, including embeds (on by default) |
+| **Ignore swipes in areas that scroll sideways** | Let wide content scroll horizontally without running a command (on by default) |
+| **Only in the main editor area** | Skip the sidebars (off by default) |
+| **Extra selectors to ignore** | Skip areas matched by comma-separated CSS selectors |
 
