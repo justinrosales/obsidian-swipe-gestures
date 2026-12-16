@@ -2,12 +2,15 @@
 const POPUP_SELECTOR =
 	".modal-container, .menu, .suggestion-container, .prompt, .popover, .hover-popover";
 const BASES_SELECTOR = ".bases-view";
+const GRAPH_SELECTOR =
+	'.workspace-leaf-content[data-type="graph"], .workspace-leaf-content[data-type="localgraph"]';
 /** The central editor area, without the left and right sidebars. */
 const MAIN_AREA_SELECTOR = ".workspace-split.mod-root";
 
 export interface IgnoreZoneSettings {
 	ignoreInPopups: boolean;
 	ignoreInBases: boolean;
+	ignoreInGraphViews: boolean;
 	ignoreInScrollableAreas: boolean;
 	onlyInMainArea: boolean;
 	extraIgnoreSelectors: string;
@@ -22,6 +25,7 @@ export function isInIgnoredZone(
 
 	if (settings.ignoreInPopups && target.closest(POPUP_SELECTOR)) return true;
 	if (settings.ignoreInBases && target.closest(BASES_SELECTOR)) return true;
+	if (settings.ignoreInGraphViews && target.closest(GRAPH_SELECTOR)) return true;
 	if (settings.onlyInMainArea && !target.closest(MAIN_AREA_SELECTOR)) return true;
 	if (matchesExtraSelector(target, settings.extraIgnoreSelectors)) return true;
 	if (settings.ignoreInScrollableAreas && isInSidewaysScroller(target)) return true;
